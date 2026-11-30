@@ -1,0 +1,18 @@
+// How many units of a product one store has.
+// The key is composite: "<store>/<sku>", built by stock_key().
+STOCK = @[#key: STRING(14); store: INT(4); sku: STRING(8); qty: INT(8); min_qty: INT(8)];
+
+stock_key(store = 0, sku = "") { : $store + "/" + sku; }
+
+new_stock(store = 0, sku = "", qty = 0, min_qty = 0) {
+    : STOCK(stock_key(store, sku), store, sku, qty, min_qty);
+}
+
+// below the minimum: time to reorder
+STOCK.is_low(s = STOCK()) { : s.qty < s.min_qty; }
+
+// units to buy to get back to twice the minimum
+STOCK.to_reorder(s = STOCK()) {
+    s.qty >= s.min_qty * 2 { : 0; }
+    : s.min_qty * 2 - s.qty;
+}

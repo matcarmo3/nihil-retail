@@ -1,0 +1,7 @@
+// One sale line. The id is numbered by the table itself (#+).
+// unit_price is copied from the product at sale time: later price changes
+// do not rewrite history.
+SALE = @[#+id: INT(8); day: STRING(10); store: INT(4); sku: STRING(8); qty: INT(6); unit_price: FLOAT(10); unit_cost: FLOAT(10)];
+
+SALE.total(s = SALE()) { : s.unit_price * .s.qty; }
+SALE.profit(s = SALE()) { : (s.unit_price - s.unit_cost) * .s.qty; }

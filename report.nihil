@@ -1,0 +1,161 @@
+// report.nihil — management reports over the data in data/.
+// Run seed.nihil first.
+@ "lib/db.nihil";
+@ "lib/fmt.nihil";
+
+// A row of a summary: a model that lives only in memory, never in a file.
+ROW = @[label: STRING(28); units: INT(10); revenue: FLOAT(14); profit: FLOAT(14)];
+
+ROW.margin_pct(r = ROW()) {
+    r.revenue <= 0.0 { : 0.0; }
+    : r.profit / r.revenue * 100.0;
+}
+
+summarize(label = "", part = [SALE()]) {
+    r = ROW(label, 0, 0.0, 0.0);
+    i = 0;
+    * i < #part {
+        r.units = r.units + part[i].qty;
+        r.revenue = r.revenue + part[i].total();
+        r.profit = r.profit + part[i].profit();
+        i = i + 1;
+    }
+    : r;
+}
+
+header(title = "") {
+    >> "\n" + title + "\n";
+    >> pad("", 28) + lpad("units", 8) + lpad("revenue", 16) + lpad("profit", 16) + lpad("margin", 9) + "\n";
+    >> line(77) + "\n";
+}
+
+show(rows = [ROW()], limit = 1000000) {
+    i = 0;
+    * i < #rows && i < limit {
+        r = rows[i];
+        >> pad(r.label, 28) + lpad($r.units, 8) + lpad(money(r.revenue), 16)
+           + lpad(money(r.profit), 16) + lpad(pct(r.margin_pct()), 9) + "\n";
+        i = i + 1;
+    }
+}
+
+total_row(rows = [ROW()]) {
+    >> line(77) + "\n";
+    t = ROW("TOTAL", 0, rows.sum(revenue), rows.sum(profit));
+    t.units = rows.sum(units);
+    show([t]);
+}
+
+// ---------------------------------------------------------------------------
+// Each section is a method, so its variables are locals. (In Nihil a name
+// assigned at the top level is a global, and a global is shared by every
+// method — a top-level loop counter "i" would be the same "i" as in show().)
+
+// 1. a join: each sale's store code -> the STORE record
+by_store(sales = [SALE()], stores = [STORE()]) {
+    rows = [ROW() ; 0];
+    i = 0;
+    * i < #stores {
+        s = stores[i];
+        code = s.code;
+        rows = rows + [summarize($s.code + " " + s.name, sales.where(store == code))];
+        i = i + 1;
+    }
+    header("1. REVENUE BY STORE");
+    show(rows.sort(-revenue));
+    total_row(rows);
+}
+
+by_product(sales = [SALE()], products = [PRODUCT()]) {
+    rows = [ROW() ; 0];
+    i = 0;
+    * i < #products {
+        p = products[i];
+        code = p.sku;
+        rows = rows + [summarize(p.name, sales.where(sku == code))];
+        i = i + 1;
+    }
+    header("2. TOP 5 PRODUCTS BY REVENUE");
+    show(rows.sort(-revenue), 5);
+}
+
+// group the products by category, then gather their sales
+by_category(sales = [SALE()], products = [PRODUCT()]) {
+    cats = ["" ; 0];
+    i = 0;
+    * i < #products {
+        cats.contains(products[i].category) == false { cats = cats + [products[i].category]; }
+        i = i + 1;
+    }
+    rows = [ROW() ; 0];
+    i = 0;
+    * i < #cats {
+        cat = cats[i];
+        in_cat = products.where(category == cat);
+        part = [SALE() ; 0];
+        j = 0;
+        * j < #in_cat {
+            code = in_cat[j].sku;
+            part = part + sales.where(sku == code);
+            j = j + 1;
+        }
+        rows = rows + [summarize(cat, part)];
+        i = i + 1;
+    }
+    header("3. MARGIN BY CATEGORY");
+    show(rows.sort(-profit));
+    total_row(rows);
+}
+
+by_day(sales = [SALE()]) {
+    days = ["" ; 0];
+    i = 0;
+    * i < #sales {
+        days.contains(sales[i].day) == false { days = days + [sales[i].day]; }
+        i = i + 1;
+    }
+    days = days.sort();
+    rows = [ROW() ; 0];
+    i = 0;
+    * i < #days {
+        d = days[i];
+        rows = rows + [summarize(d, sales.where(day == d))];
+        i = i + 1;
+    }
+    header("4. REVENUE BY DAY");
+    show(rows);
+    total_row(rows);
+}
+
+// model methods (to_reorder) and lookups by key
+stock_alerts() {
+    low = (STOCK @ STOCKS).where(qty < min_qty).sort(store);
+    >> "\n5. STOCK BELOW MINIMUM (" + $#low + ")\n";
+    >> pad("store", 14) + pad("product", 28) + lpad("qty", 6) + lpad("min", 6) + lpad("reorder", 9) + "\n";
+    >> line(63) + "\n";
+    i = 0;
+    * i < #low {
+        s = low[i];
+        shop = STORE @{s.store} STORES;             // by key: reads one line, not the table
+        prod = PRODUCT @{s.sku} PRODUCTS;
+        >> pad(shop.name, 14) + pad(prod.name, 28) + lpad($s.qty, 6) + lpad($s.min_qty, 6)
+           + lpad($s.to_reorder(), 9) + "\n";
+        i = i + 1;
+    }
+    #low == 0 { >> "all stores above minimum\n"; }
+}
+
+main() {
+    sales = SALE @? SALES;
+    #sales == 0 { >> "No sales yet. Run: nihil run seed.nihil\n"; :: 1; }
+    products = PRODUCT @ PRODUCTS;
+    stores = STORE @ STORES;
+    >> "RETAIL REPORT  -  " + $#sales + " sales, " + $#stores + " stores, " + $#products + " products\n";
+    by_store(sales, stores);
+    by_product(sales, products);
+    by_category(sales, products);
+    by_day(sales);
+    stock_alerts();
+}
+
+main();

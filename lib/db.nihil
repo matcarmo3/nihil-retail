@@ -1,0 +1,13 @@
+// Where each table lives. Every program runs from the project root.
+@ "../models/product.nihil";
+@ "../models/store.nihil";
+@ "../models/stock.nihil";
+@ "../models/sale.nihil";
+
+DATA = "data";
+PRODUCTS = "data/products.dat";
+STORES = "data/stores.dat";
+STOCKS = "data/stock.dat";
+SALES = "data/sales.dat";
+
+db_ready() { : DATA.make_dir(); }

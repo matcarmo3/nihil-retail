@@ -1,0 +1,38 @@
+// Text helpers for aligned reports.
+
+pad(s = "", n = 0) {
+    out = s;
+    * #out < n { out = out + " "; }
+    : out;
+}
+
+lpad(s = "", n = 0) {
+    out = s;
+    * #out < n { out = " " + out; }
+    : out;
+}
+
+line(n = 0) {
+    out = "";
+    n { out = out + "-"; }
+    : out;
+}
+
+// 1234.5 -> "R$ 1234,50"
+money(v = 0.0) {
+    neg = v < 0.0;
+    neg { v = -v; }
+    cents = #(v * 100.0 + 0.5);
+    c = cents % 100;
+    two = $c;
+    c < 10 { two = "0" + two; }
+    out = "R$ " + $(cents / 100) + "," + two;
+    neg { out = "-" + out; }
+    : out;
+}
+
+// 37.25 -> "37.3%"
+pct(v = 0.0) {
+    tenths = #(v * 10.0 + 0.5);
+    : $(tenths / 10) + "." + $(tenths % 10) + "%";
+}

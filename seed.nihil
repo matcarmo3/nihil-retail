@@ -1,0 +1,68 @@
+// seed.nihil — creates the data/ folder with a small sample chain:
+// 3 stores, 8 products, stock per store and a week of sales.
+// Running it again starts from scratch.
+@ "lib/inventory.nihil";
+
+main() {
+    db_ready();
+    @>> PRODUCTS, [PRODUCT() ; 0];      // empty tables
+    @>> STORES, [STORE() ; 0];
+    @>> STOCKS, [STOCK() ; 0];
+    @>> SALES, [SALE() ; 0];
+    (SALES + ".nihil-seq").remove();             // sale ids start again at 1
+
+    // ---- catalog
+    @{}>> PRODUCTS, PRODUCT("CAF500", "Cafe Torrado 500g", "Mercearia", 11.20, 18.90);
+    @{}>> PRODUCTS, PRODUCT("ARZ5K", "Arroz Tipo 1 5kg", "Mercearia", 19.50, 27.90);
+    @{}>> PRODUCTS, PRODUCT("FEJ1K", "Feijao Carioca 1kg", "Mercearia", 5.80, 8.49);
+    @{}>> PRODUCTS, PRODUCT("LEI1L", "Leite Integral 1L", "Laticinios", 3.90, 5.49);
+    @{}>> PRODUCTS, PRODUCT("QJM500", "Queijo Mussarela 500g", "Laticinios", 17.00, 26.90);
+    @{}>> PRODUCTS, PRODUCT("DET500", "Detergente 500ml", "Limpeza", 1.70, 2.99);
+    @{}>> PRODUCTS, PRODUCT("SAB1K", "Sabao em Po 1kg", "Limpeza", 8.40, 13.90);
+    @{}>> PRODUCTS, PRODUCT("REF2L", "Refrigerante 2L", "Bebidas", 5.10, 8.99);
+
+    // ---- stores
+    @{}>> STORES, STORE(1, "Centro", "Curitiba");
+    @{}>> STORES, STORE(2, "Batel", "Curitiba");
+    @{}>> STORES, STORE(3, "Agua Verde", "Curitiba");
+
+    // ---- stock: every product in every store
+    skus = ["CAF500", "ARZ5K", "FEJ1K", "LEI1L", "QJM500", "DET500", "SAB1K", "REF2L"];
+    mins = [20, 15, 20, 40, 10, 30, 15, 30];
+    st = 1;
+    * st <= 3 {
+        i = 0;
+        * i < #skus {
+            restock(st, skus[i], mins[i] * 3 - st * 7, mins[i]);
+            i = i + 1;
+        }
+        st = st + 1;
+    }
+
+    // ---- a week of sales (a fixed pattern, so the reports are reproducible)
+    refused = 0;
+    d = 0;
+    * d < 7 {
+        day = "2026-11-2" + $(d + 3);
+        st = 1;
+        * st <= 3 {
+            i = 0;
+            * i < #skus {
+                qty = (d * 3 + st * 5 + i * 7) % 9;
+                qty > 0 {
+                    why = sell(day, st, skus[i], qty);
+                    why != "" { refused = refused + 1; }   // not enough stock: the rule works
+                }
+                i = i + 1;
+            }
+            st = st + 1;
+        }
+        d = d + 1;
+    }
+
+    >> "seeded: " + $(PRODUCT @# PRODUCTS) + " products, " + $(STORE @# STORES) + " stores, "
+       + $(STOCK @# STOCKS) + " stock lines, " + $(SALE @# SALES) + " sales ("
+       + $refused + " refused for lack of stock)\n";
+}
+
+main();

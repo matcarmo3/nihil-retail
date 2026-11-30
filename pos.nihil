@@ -1,0 +1,67 @@
+// pos.nihil — a point of sale in the terminal: sell, restock, look up stock.
+// Every operation reads and writes single records by key.
+@ "lib/inventory.nihil";
+@ "lib/fmt.nihil";
+
+ask(prompt = "") {
+    >> prompt;
+    text = "";
+    << text;
+    : text.trim();
+}
+
+ask_int(prompt = "") { : ask(prompt).int() || 0; }
+
+do_sell(store = 0) {
+    sku = ask("SKU: ").upper();
+    qty = ask_int("Qty: ");
+    why = sell(ask("Day (YYYY-MM-DD): "), store, sku, qty);
+    why != "" { >> "Refused: " + why + "\n"; : ; }
+    p = PRODUCT @{sku} PRODUCTS;
+    >> "Sold " + $qty + " x " + p.name + " = " + money(p.price * .qty) + "\n";
+    s = STOCK @{stock_key(store, sku)} STOCKS;
+    s.is_low() { >> "Warning: " + $s.qty + " left, below the minimum of " + $s.min_qty + "\n"; }
+}
+
+do_restock(store = 0) {
+    sku = ask("SKU: ").upper();
+    found? = PRODUCT @?{sku} PRODUCTS;
+    found == _ { >> "Unknown product " + sku + "\n"; : ; }
+    qty = ask_int("Units received: ");
+    qty <= 0 { >> "Nothing to add.\n"; : ; }
+    restock(store, sku, qty, 10);
+    >> "Stock of " + sku + " is now " + $((STOCK @{stock_key(store, sku)} STOCKS).qty) + "\n";
+}
+
+do_lookup(code = 0) {
+    // not "store == store": inside a query a field name hides the variable
+    rows = (STOCK @ STOCKS).where(store == code).sort(sku);
+    i = 0;
+    * i < #rows {
+        s = rows[i];
+        p = PRODUCT @{s.sku} PRODUCTS;
+        flag = "";
+        s.is_low() { flag = "  LOW"; }
+        >> pad(s.sku, 8) + pad(p.name, 28) + lpad($s.qty, 6) + lpad(money(p.price), 12) + flag + "\n";
+        i = i + 1;
+    }
+}
+
+main() {
+    (STORE @# STORES) == 0 { >> "No data yet. Run: nihil run seed.nihil\n"; :: 1; }
+    code = ask_int("Store code: ");
+    shop? = STORE @?{code} STORES;
+    shop == _ { >> "Unknown store " + $code + "\n"; :: 1; }
+    >> "== POS - " + (shop || STORE()).name + " ==\n";
+    running = true;
+    * running {
+        cmd = ask("\n[s]ell  [r]estock  [l]ookup  [q]uit > ").lower();
+        cmd == "s" { do_sell(code); }
+        || cmd == "r" { do_restock(code); }
+        || cmd == "l" { do_lookup(code); }
+        || cmd == "q" || cmd == "" { running = false; }
+        || { >> "Unknown option\n"; }
+    }
+}
+
+main();

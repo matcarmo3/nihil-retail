@@ -1,0 +1,37 @@
+// The business rules: everything that changes stock goes through here.
+@ "db.nihil";
+
+// Registers a sale and takes the units out of the store's stock.
+// Returns "" when it worked, or the reason it was refused.
+sell(day = "", store = 0, sku = "", qty = 0) {
+    qty <= 0 { : "quantity must be positive"; }
+    shop? = STORE @?{store} STORES;
+    shop == _ { : "unknown store " + $store; }
+    found? = PRODUCT @?{sku} PRODUCTS;
+    found == _ { : "unknown product " + sku; }
+    p = found || PRODUCT();
+
+    key = stock_key(store, sku);
+    have? = STOCK @?{key} STOCKS;
+    have == _ { : sku + " is not sold at store " + $store; }
+    s = have || STOCK();
+    s.qty < qty { : "only " + $s.qty + " of " + sku + " at store " + $store; }
+
+    s.qty = s.qty - qty;
+    @{}>> STOCKS, s;                                    // one line changes, by key
+    @{}>> SALES, SALE(0, day, store, sku, qty, p.price, p.cost);   // id 0: numbered
+    : "";
+}
+
+// Adds units to a store's stock (creates the line if needed).
+restock(store = 0, sku = "", qty = 0, min_qty = 0) {
+    key = stock_key(store, sku);
+    have? = STOCK @?{key} STOCKS;
+    have == _ {
+        @{}>> STOCKS, new_stock(store, sku, qty, min_qty);
+        : ;
+    }
+    s = have || STOCK();
+    s.qty = s.qty + qty;
+    @{}>> STOCKS, s;
+}

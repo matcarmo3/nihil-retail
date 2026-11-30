@@ -1,0 +1,2 @@
+// A store of the chain.
+STORE = @[#code: INT(4); name: STRING(20); city: STRING(16)];

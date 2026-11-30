@@ -1,0 +1,11 @@
+// A product of the catalog. The SKU is its natural key.
+PRODUCT = @[#sku: STRING(8); name: STRING(28); category: STRING(12); cost: FLOAT(10); price: FLOAT(10)];
+
+// profit per unit
+PRODUCT.margin(p = PRODUCT()) { : p.price - p.cost; }
+
+// margin as a percentage of the price
+PRODUCT.margin_pct(p = PRODUCT()) {
+    p.price <= 0.0 { : 0.0; }
+    : p.margin() / p.price * 100.0;
+}
